@@ -1,5 +1,5 @@
 import type { SessionState } from "../state"
-import { isIgnoredUserMessage } from "../messages/query"
+import { isIgnoredUserMessage, isSyntheticUserMessage } from "../messages/query"
 import { isToolProtected } from "../protected-patterns"
 import {
     buildSubagentResultText,
@@ -29,15 +29,21 @@ export function appendProtectedUserMessages(
         const message = searchContext.rawMessagesById.get(messageId)
         if (!message) continue
         if (message.info.role !== "user") continue
-        if (isIgnoredUserMessage(message)) continue
+        if (isIgnoredUserMessage(message) || isSyntheticUserMessage(message)) continue
 
         const parts = Array.isArray(message.parts) ? message.parts : []
-        for (const part of parts) {
-            if (part.type === "text" && typeof part.text === "string" && part.text.trim()) {
-                userTexts.push(part.text)
-                break
-            }
-        }
+        const text = parts
+            .flatMap((part) =>
+                part.type === "text" &&
+                !(part as { ignored?: unknown }).ignored &&
+                !(part as { synthetic?: unknown }).synthetic &&
+                typeof part.text === "string" &&
+                part.text.trim()
+                    ? [part.text]
+                    : [],
+            )
+            .join("\n\n")
+        if (text) userTexts.push(text)
     }
 
     if (userTexts.length === 0) {

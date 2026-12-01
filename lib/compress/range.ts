@@ -30,6 +30,9 @@ import {
 } from "./state"
 import type { CompressRangeToolArgs } from "./types"
 
+const CONTINUE_AFTER_COMPRESS =
+    "Compression is housekeeping, not a reply. Continue with the user's latest request from where you left off; end the turn only when that request is done."
+
 function buildSchema(format: IdFormat) {
     return {
         topic: tool.schema
@@ -79,7 +82,12 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
                 toolCtx,
                 `Compress Range: ${input.topic}`,
             )
-            const resolvedPlans = resolveRanges(input, searchContext, ctx.state)
+            const resolvedPlans = resolveRanges(
+                input,
+                searchContext,
+                ctx.state,
+                ctx.config.compress.protectActiveRequest,
+            )
             validateNonOverlapping(resolvedPlans)
 
             const notifications: NotificationEntry[] = []
@@ -207,7 +215,7 @@ export function createCompressRangeTool(ctx: ToolContext): ReturnType<typeof too
 
             await finalizeSession(ctx, toolCtx, rawMessages, notifications, input.topic)
 
-            return `Compressed ${totalCompressedMessages} messages into ${COMPRESSED_BLOCK_HEADER}.`
+            return `Compressed ${totalCompressedMessages} messages into ${COMPRESSED_BLOCK_HEADER}. ${CONTINUE_AFTER_COMPRESS}`
         },
     })
 }

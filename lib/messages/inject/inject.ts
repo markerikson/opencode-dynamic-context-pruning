@@ -180,8 +180,12 @@ export const injectMessageIds = (
         )
 
         if (message.info.role === "user") {
+            const textParts = message.parts.filter((part) => part.type === "text")
+            const ownText = textParts.filter(
+                (part) => (part as { synthetic?: unknown }).synthetic !== true,
+            )
             let injected = false
-            for (const part of message.parts) {
+            for (const part of ownText.length > 0 ? ownText : textParts) {
                 if (part.type === "text") {
                     injected = appendToTextPart(part, tag) || injected
                 }

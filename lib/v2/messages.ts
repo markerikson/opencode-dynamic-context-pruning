@@ -21,6 +21,7 @@ function info(id: string, role: string, session: Session, entry?: History[number
         modelID: model?.id,
         tokens: entry?.type === "assistant" ? (entry.tokens ?? emptyUsage) : emptyUsage,
         summary: entry?.type === "compaction" && entry.status === "completed",
+        dcpSynthetic: role === "user" && entry !== undefined && entry.type !== "user",
     } as unknown as WithParts["info"]
 }
 

@@ -427,11 +427,13 @@ test("message-mode nudges append to existing text parts and list only earlier vi
         compressionPriorities,
     )
 
-    assert.equal(messages[2]?.parts.length, 1)
+    assert.equal(messages[2]?.parts.length, 2)
+    assert.equal((messages[2]?.parts[0] as any).text, repeatedWord("gamma", 6000))
 
-    const injectedNudge = messages[2]?.parts[0]
+    const injectedNudge = messages[2]?.parts[1]
     assert.equal(injectedNudge?.type, "text")
-    assert.match((injectedNudge as any).text, /\n\n<dcp-system-reminder>Base context nudge/)
+    assert.equal((injectedNudge as any).synthetic, true)
+    assert.match((injectedNudge as any).text, /^<dcp-system-reminder>Base context nudge/)
     assert.match((injectedNudge as any).text, /Message priority context:/)
     assert.match((injectedNudge as any).text, /High-priority message IDs before this point: m0001/)
     assert.doesNotMatch((injectedNudge as any).text, /m0002/)
@@ -470,7 +472,7 @@ test("message-mode nudges exclude protected user messages from priority guidance
         compressionPriorities,
     )
 
-    const injectedNudge = messages[2]?.parts[0]
+    const injectedNudge = messages[2]?.parts[1]
     assert.equal(injectedNudge?.type, "text")
     assert.match((injectedNudge as any).text, /High-priority message IDs before this point: m0002/)
     assert.doesNotMatch((injectedNudge as any).text, /m0001/)
@@ -587,8 +589,9 @@ test("soft turn nudges never become assistant text; strong turn nudges go on the
 
         assert.equal((messages[1]?.parts[0] as any).text, "Reply.", force)
         const userText = (messages[2]?.parts[0] as any).text
+        assert.equal(userText, "Second", force)
         if (force === "strong") {
-            assert.match(userText, /^Second\n\n<dcp-system-reminder>Base turn nudge/)
+            assert.match((messages[2]?.parts[1] as any).text, /^<dcp-system-reminder>Base turn nudge/)
         } else {
             assert.equal(userText, "Second")
         }

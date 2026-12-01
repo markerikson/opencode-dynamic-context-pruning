@@ -53,6 +53,7 @@ function buildConfig(): PluginConfig {
             protectedTools: [],
             protectTags: false,
             protectUserMessages: false,
+            protectActiveRequest: false,
         },
         strategies: {
             deduplication: {
@@ -172,7 +173,7 @@ test("compress range rebuilds subagent message refs after session state was rese
         },
     )
 
-    assert.equal(result, "Compressed 2 messages into [Compressed conversation section].")
+    assert.match(result, /^Compressed 2 messages into \[Compressed conversation section\]\./)
     assert.equal(state.sessionId, sessionID)
     assert.equal(state.isSubAgent, true)
     assert.equal(state.messageIds.byRef.get("m0001"), "msg-assistant-1")
@@ -322,7 +323,7 @@ test("compress range mode batches multiple ranges into one notification", async 
         },
     )
 
-    assert.equal(result, "Compressed 2 messages into [Compressed conversation section].")
+    assert.match(result, /^Compressed 2 messages into \[Compressed conversation section\]\./)
     assert.equal(state.prune.messages.blocksById.size, 2)
     assert.equal(toastCalls.length, 1)
     assert.match(toastCalls[0] || "", /▣ DCP \| -[^,\n]+ removed, \+[^\s\n]+ summary/)
@@ -482,4 +483,112 @@ test("compress range execute rejects the captured string-content payload with gu
             err.message.includes("startId") &&
             err.message.includes("endId"),
     )
+})
+
+function buildSubagentWithRepoMap(sessionID: string): WithParts[] {
+    const info = (id: string, role: "user" | "assistant", created: number, extra = {}) =>
+        ({
+            id,
+            role,
+            sessionID,
+            agent: "build",
+            model: { providerID: "anthropic", modelID: "claude-test" },
+            time: { created },
+            ...extra,
+        }) as unknown as WithParts["info"]
+    const longText = "Read the config loader and traced every caller. ".repeat(40)
+    return [
+        {
+            info: info("msg-repo-map", "user", 1, { dcpSynthetic: true }),
+            parts: [textPart("msg-repo-map", sessionID, "p1", "Structural map of Repo")],
+        },
+        {
+            info: info("msg-prompt", "user", 2),
+            parts: [textPart("msg-prompt", sessionID, "p2", "Audit the config loader")],
+        },
+        {
+            info: info("msg-assistant-1", "assistant", 3),
+            parts: [textPart("msg-assistant-1", sessionID, "p3", longText)],
+        },
+        {
+            info: info("msg-user-2", "user", 4),
+            parts: [textPart("msg-user-2", sessionID, "p4", "Also check the cache path")],
+        },
+        {
+            info: info("msg-assistant-2", "assistant", 5),
+            parts: [textPart("msg-assistant-2", sessionID, "p5", longText)],
+        },
+    ]
+}
+
+function subagentTool(rawMessages: WithParts[], protectActiveRequest: boolean) {
+    const state = createSessionState()
+    const config = buildConfig()
+    config.compress.protectActiveRequest = protectActiveRequest
+    const tool = createCompressRangeTool({
+        client: {
+            session: {
+                messages: async () => ({ data: rawMessages }),
+                get: async () => ({ data: { parentID: "ses_parent" } }),
+            },
+        },
+        state,
+        logger: new Logger(false),
+        config,
+        prompts: {
+            reload() {},
+            getRuntimePrompts() {
+                return { compressRange: "", compressMessage: "" }
+            },
+        },
+    } as any)
+    return { tool, state }
+}
+
+function runCompress(
+    tool: ReturnType<typeof createCompressRangeTool>,
+    sessionID: string,
+    startId: string,
+    endId: string,
+) {
+    return tool.execute(
+        { topic: "Test", content: [{ startId, endId, summary: "Short summary." }] },
+        { ask: async () => {}, metadata: () => {}, sessionID, messageID: "msg-compress" } as any,
+    )
+}
+
+test("subagent prompt protection skips synthetic messages injected before the prompt", async () => {
+    const sessionID = `ses_subagent_repo_map_${Date.now()}`
+    const { tool, state } = subagentTool(buildSubagentWithRepoMap(sessionID), false)
+
+    await assert.rejects(
+        runCompress(tool, sessionID, "m0001", "m0002"),
+        (err: Error) => err.message.includes("initial task instructions"),
+    )
+    assert.equal(state.messageIds.byRef.get("m0001"), "msg-repo-map")
+    assert.equal(state.messageIds.byRawId.has("msg-prompt"), false)
+    assert.equal(state.messageIds.byRef.get("m0002"), "msg-assistant-1")
+})
+
+test("compress range rejects ranges that include the latest user request", async () => {
+    const sessionID = `ses_active_request_${Date.now()}`
+    const { tool, state } = subagentTool(buildSubagentWithRepoMap(sessionID), true)
+
+    await assert.rejects(
+        runCompress(tool, sessionID, "m0002", "m0004"),
+        (err: Error) => err.message.includes("latest message (m0003)"),
+    )
+    assert.equal(state.prune.messages.blocksById.size, 0)
+
+    const result = await runCompress(tool, sessionID, "m0002", "m0002")
+    assert.match(result, /^Compressed 1 messages into/)
+    assert.match(result, /Continue with the user's latest request/)
+})
+
+test("compress range allows the latest user request when protectActiveRequest is off", async () => {
+    const sessionID = `ses_active_request_off_${Date.now()}`
+    const { tool } = subagentTool(buildSubagentWithRepoMap(sessionID), false)
+
+    const result = await runCompress(tool, sessionID, "m0002", "m0004")
+    assert.match(result, /^Compressed 3 messages into/)
 })

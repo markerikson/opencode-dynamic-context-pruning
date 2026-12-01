@@ -58,6 +58,40 @@ export const isIgnoredUserMessage = (message: WithParts): boolean => {
     return true
 }
 
+// Host-injected user-role messages (repo maps, skill text, shell output) rather than
+// text the user or a parent session actually sent.
+export const isSyntheticUserMessage = (message: WithParts): boolean => {
+    if (!isMessageWithInfo(message) || message.info.role !== "user") {
+        return false
+    }
+
+    if ((message.info as { dcpSynthetic?: unknown }).dcpSynthetic === true) {
+        return true
+    }
+
+    const textParts = (Array.isArray(message.parts) ? message.parts : []).filter(
+        (part) => part.type === "text" && !(part as { ignored?: unknown }).ignored,
+    )
+    return (
+        textParts.length > 0 &&
+        textParts.every((part) => (part as { synthetic?: unknown }).synthetic === true)
+    )
+}
+
+const isRequestMessage = (message: WithParts): boolean =>
+    isMessageWithInfo(message) &&
+    message.info.role === "user" &&
+    !isIgnoredUserMessage(message) &&
+    !isSyntheticUserMessage(message)
+
+export const getSubAgentPromptMessage = (
+    state: { isSubAgent: boolean },
+    messages: WithParts[],
+): WithParts | null => (state.isSubAgent ? (messages.find(isRequestMessage) ?? null) : null)
+
+export const getLatestRequestMessage = (messages: WithParts[]): WithParts | null =>
+    messages.findLast(isRequestMessage) ?? null
+
 export function isProtectedUserMessage(config: PluginConfig, message: WithParts): boolean {
     if (!isMessageWithInfo(message)) {
         return false

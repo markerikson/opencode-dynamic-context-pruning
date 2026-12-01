@@ -13,9 +13,9 @@ import {
     listPriorityRefsBeforeIndex,
 } from "../priority"
 import {
-    appendToLastTextPart,
     appendToLastToolOutput,
     createSyntheticTextPart,
+    appendToTextPart,
 } from "../utils"
 import { getLastUserMessage, isIgnoredUserMessage } from "../query"
 import { getCurrentTokenUsage } from "../../token-utils"
@@ -215,12 +215,19 @@ function injectAnchoredNudge(message: WithParts, nudgeText: string): void {
         return
     }
 
+    // A separate part keeps the nudge from reading as part of the user's own request.
     if (message.info.role === "user") {
-        if (appendToLastTextPart(message, nudgeText)) {
+        const existing = message.parts.find(
+            (part) => part.type === "text" && (part as { synthetic?: unknown }).synthetic === true,
+        )
+        if (existing?.type === "text" && appendToTextPart(existing, nudgeText)) {
             return
         }
 
-        message.parts.push(createSyntheticTextPart(message, nudgeText))
+        message.parts.push({
+            ...createSyntheticTextPart(message, nudgeText, `nudge:${message.info.id}`),
+            synthetic: true,
+        })
         return
     }
 

@@ -13,8 +13,8 @@ export const SUBAGENT_SYSTEM_EXTENSION = `<dcp-system-reminder>
 You are operating in a subagent environment.
 
 The initial subagent instruction is imperative and must be followed exactly.
-It is the only user message intentionally not assigned a message ID, and therefore is not eligible for compression.
-All subsequent messages in the session will have IDs.
+It has no message ID, and the compress tool rejects any range that includes it.
+Other messages have IDs, including environment-injected context that appears before the instruction (such as a repo map).
 </dcp-system-reminder>
 `
 

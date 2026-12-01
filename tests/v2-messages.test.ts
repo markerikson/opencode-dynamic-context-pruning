@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import type { Message } from "@opencode/ai/schema/messages"
-import { project } from "../lib/v2/messages"
+import { history, project } from "../lib/v2/messages"
+import { isSyntheticUserMessage } from "../lib/messages/query"
 import { createSessionState, type CompressionBlock } from "../lib/state"
 import { assignMessageRefs } from "../lib/message-ids"
 import { injectMessageIds, prune } from "../lib/messages"
@@ -168,4 +169,17 @@ test("V2 inserts summaries after native checkpoints without an ordinary user mes
     assert.equal(restored.length, 2)
     assert.deepEqual(restored[0], native[0])
     assert.deepEqual(restored[1]?.content, [{ type: "text", text: "CHECKPOINT_SUMMARY" }])
+})
+
+test("history marks host-injected user-role entries as synthetic", () => {
+    const entries = [
+        { id: "msg_map", type: "synthetic", text: "Structural map of Repo", time: { created: 1 } },
+        { id: "msg_prompt", type: "user", text: "Audit the loader", time: { created: 2 } },
+    ] as unknown as Parameters<typeof history>[0]
+    const messages = history(entries, session as unknown as Parameters<typeof history>[1])
+
+    assert.deepEqual(
+        messages.map((message) => isSyntheticUserMessage(message)),
+        [true, false],
+    )
 })

@@ -1,5 +1,5 @@
 import type { SessionState, WithParts } from "./state"
-import { isIgnoredUserMessage } from "./messages/query"
+import { getSubAgentPromptMessage, isIgnoredUserMessage } from "./messages/query"
 
 const MESSAGE_REF_REGEX = /^m(\d{4})$/
 const BLOCK_REF_REGEX = /^b([1-9]\d*)$/
@@ -134,15 +134,23 @@ export function formatMessageIdTag(
 
 export function assignMessageRefs(state: SessionState, messages: WithParts[]): number {
     let assigned = 0
-    let skippedSubAgentPrompt = false
+    // The subagent's task prompt gets no ID so it can never be a range boundary. Hosts can
+    // inject synthetic messages (such as a repo map) ahead of it, so skip past those.
+    const subAgentPromptId = getSubAgentPromptMessage(state, messages)?.info.id
 
     for (const message of messages) {
         if (isIgnoredUserMessage(message)) {
             continue
         }
 
-        if (state.isSubAgent && !skippedSubAgentPrompt && message.info.role === "user") {
-            skippedSubAgentPrompt = true
+        if (subAgentPromptId !== undefined && message.info.id === subAgentPromptId) {
+            const staleRef = state.messageIds.byRawId.get(subAgentPromptId)
+            if (staleRef) {
+                state.messageIds.byRawId.delete(subAgentPromptId)
+                if (state.messageIds.byRef.get(staleRef) === subAgentPromptId) {
+                    state.messageIds.byRef.delete(staleRef)
+                }
+            }
             continue
         }
 

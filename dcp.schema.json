@@ -247,6 +247,11 @@
                     "type": "boolean",
                     "default": false,
                     "description": "When enabled, your messages are never lost during compression"
+                },
+                "protectActiveRequest": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Range mode: reject compress ranges that include the latest user message, so the request being worked on stays visible"
                 }
             },
             "default": {
@@ -261,7 +266,8 @@
                 "nudgeForce": "soft",
                 "protectedTools": [],
                 "protectTags": false,
-                "protectUserMessages": false
+                "protectUserMessages": false,
+                "protectActiveRequest": true
             }
         },
         "strategies": {

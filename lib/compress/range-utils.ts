@@ -2,6 +2,7 @@ import type { CompressionBlock, SessionState } from "../state"
 import { NON_EMPTY_ARRAY_ERROR_MESSAGE, isStringFields, normalizeCompressArgs } from "./args"
 import { resolveAnchorMessageId, resolveBoundaryIds, resolveSelection } from "./search"
 import type { IdFormat } from "../message-ids"
+import { getLatestRequestMessage, getSubAgentPromptMessage } from "../messages/query"
 import type {
     BoundaryReference,
     CompressRangeEntry,
@@ -66,6 +67,7 @@ export function resolveRanges(
     args: CompressRangeToolArgs,
     searchContext: SearchContext,
     state: SessionState,
+    protectActiveRequest = false,
 ): ResolvedRangeCompression[] {
     return args.content.map((entry, index) => {
         const normalizedEntry = {
@@ -81,6 +83,13 @@ export function resolveRanges(
             normalizedEntry.endId,
         )
         const selection = resolveSelection(searchContext, startReference, endReference)
+        validateKeepsRequests(
+            selection.messageIds,
+            searchContext,
+            state,
+            normalizedEntry,
+            protectActiveRequest,
+        )
 
         return {
             index,
@@ -89,6 +98,36 @@ export function resolveRanges(
             anchorMessageId: resolveAnchorMessageId(startReference),
         }
     })
+}
+
+function validateKeepsRequests(
+    messageIds: string[],
+    searchContext: SearchContext,
+    state: SessionState,
+    entry: { startId: string; endId: string },
+    protectActiveRequest: boolean,
+): void {
+    const selected = new Set(messageIds)
+    const range = `${entry.startId}..${entry.endId}`
+
+    const prompt = getSubAgentPromptMessage(state, searchContext.rawMessages)
+    if (prompt && selected.has(prompt.info.id)) {
+        throw new Error(
+            `Range ${range} includes your initial task instructions (the first user message, which has no ID). ` +
+                "Compressing them would lose your assignment. Start the range after that message.",
+        )
+    }
+
+    if (!protectActiveRequest) return
+
+    const latest = getLatestRequestMessage(searchContext.rawMessages)
+    if (latest && latest !== prompt && selected.has(latest.info.id)) {
+        const ref = state.messageIds.byRawId.get(latest.info.id) ?? "the latest user message"
+        throw new Error(
+            `Range ${range} includes the user's latest message (${ref}), which is the request you are still working on. ` +
+                `Compressing it would hide the task. End the range before ${ref}, or compress only messages after it.`,
+        )
+    }
 }
 
 export function validateNonOverlapping(plans: ResolvedRangeCompression[]): void {
