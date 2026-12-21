@@ -15,7 +15,10 @@ import {
     syncCompressionBlocks,
 } from "./messages"
 import { renderSystemPrompt, type PromptStore } from "./prompts"
-import { buildProtectedToolsExtension } from "./prompts/extensions/system"
+import {
+    buildProtectedToolsExtension,
+    V2_REMINDER_SYSTEM_EXTENSION,
+} from "./prompts/extensions/system"
 import {
     applyPendingCompressionDurations,
     buildCompressionTimingKey,
@@ -60,6 +63,7 @@ export function createSystemPromptHandler(
     logger: Logger,
     config: PluginConfig,
     prompts: PromptStore,
+    v2Host = false,
 ) {
     return async (
         input: { sessionID?: string; model: { limit: { context: number } } },
@@ -96,7 +100,9 @@ export function createSystemPromptHandler(
             !!state.manualMode,
             state.isSubAgent && config.experimental.allowSubAgents,
         )
-        if (output.system.length > 0) {
+        if (v2Host) {
+            output.system.push(`${newPrompt}\n\n${V2_REMINDER_SYSTEM_EXTENSION}`)
+        } else if (output.system.length > 0) {
             output.system[output.system.length - 1] += "\n\n" + newPrompt
         } else {
             output.system.push(newPrompt)

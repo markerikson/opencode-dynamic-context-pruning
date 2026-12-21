@@ -5,7 +5,8 @@ import { history, project } from "../lib/v2/messages"
 import { isSyntheticUserMessage } from "../lib/messages/query"
 import { createSessionState, type CompressionBlock } from "../lib/state"
 import { assignMessageRefs } from "../lib/message-ids"
-import { injectMessageIds, prune } from "../lib/messages"
+import { injectCompressNudges, injectMessageIds, prune } from "../lib/messages"
+import type { RuntimePrompts } from "../lib/prompts/store"
 import type { PluginConfig } from "../lib/config"
 import { Logger } from "../lib/logger"
 
@@ -113,6 +114,78 @@ test("V2 ID injection preserves signatures, media and tool pairing", () => {
     assert.match(JSON.stringify(restored[3]!.content[0]), /@2@/)
     assert.doesNotMatch(JSON.stringify(restored), /dcp-message-id|m0002/)
     assert.ok(!JSON.stringify(native).includes("@2@"), "native input must not be mutated")
+})
+
+const nudgeConfig = {
+    compress: {
+        mode: "range",
+        permission: "allow",
+        minContextLimit: 0,
+        maxContextLimit: 1,
+        nudgeFrequency: 10,
+        summaryBuffer: false,
+    },
+} as PluginConfig
+const nudgePrompts = {
+    contextLimitNudge: "<dcp-system-reminder>\nCOMPRESS_NOW\n</dcp-system-reminder>",
+    turnNudge: "",
+    iterationNudge: "",
+} as RuntimePrompts
+
+function nudged(native: Message[], state = createSessionState("compact")) {
+    const history = entries(native).map((entry) => ({
+        ...entry,
+        tokens: { input: 100, output: 1, reasoning: 0, cache: { read: 0, write: 0 } },
+    })) as Parameters<typeof project>[1]
+    const view = project(native, history, session)
+    injectCompressNudges(
+        state,
+        nudgeConfig,
+        logger,
+        view.messages,
+        nudgePrompts,
+        undefined,
+        true,
+        "after-tools",
+    )
+    return view.restore()
+}
+
+test("V2 sends a mid-loop nudge as a system message after the tool results", () => {
+    const native = transcript().slice(0, 4)
+    const restored = nudged(native)
+    assert.deepEqual(restored.slice(0, 4), native, "tool results must stay untouched")
+    assert.equal(restored.length, 5)
+    assert.equal(restored[4]!.role, "system")
+    const text = restored[4]!.content.map((part) => (part.type === "text" ? part.text : "")).join()
+    assert.match(text, /^DCP context reminder: COMPRESS_NOW/)
+    assert.doesNotMatch(text, /system-reminder/, "providers escape tags in system messages")
+})
+
+test("V2 puts the nudge after the last result when results are in separate messages", () => {
+    const native = transcript().slice(0, 4)
+    const results = native.pop()!
+    for (const part of results.content) native.push({ ...results, content: [part] } as Message)
+    const restored = nudged(native)
+    assert.deepEqual(
+        restored.map((message) => message.role),
+        ["system", "user", "assistant", "tool", "tool", "system"],
+    )
+})
+
+test("V2 repeats an earlier nudge at the same position on later requests", () => {
+    const state = createSessionState("compact")
+    const first = nudged(transcript().slice(0, 4), state)
+    const later = nudged(transcript(), state)
+    assert.equal(first.at(-1)?.role, "system")
+    assert.deepEqual(later.slice(0, first.length), first)
+    assert.equal(later.length, first.length + 1)
+})
+
+test("V2 does not split a tool call from a missing result with a nudge", () => {
+    const native = transcript().slice(0, 4)
+    native[3] = { ...native[3], content: native[3]!.content.slice(0, 1) } as Message
+    assert.deepEqual(nudged(native), native)
 })
 
 test("V2 tool pruning replaces only marked results", () => {

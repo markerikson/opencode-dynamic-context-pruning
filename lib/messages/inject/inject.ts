@@ -28,6 +28,7 @@ import {
     getNudgeFrequency,
     getModelInfo,
     isContextOverLimits,
+    type NudgePlacement,
 } from "./utils"
 
 export const injectCompressNudges = (
@@ -38,6 +39,7 @@ export const injectCompressNudges = (
     prompts: RuntimePrompts,
     compressionPriorities?: CompressionPriorityMap,
     createAnchors = true,
+    placement: NudgePlacement = "tool-output",
 ): void => {
     if (compressPermission(state, config) === "deny") {
         return
@@ -48,7 +50,7 @@ export const injectCompressNudges = (
     }
 
     if (!createAnchors) {
-        applyAnchoredNudges(state, config, messages, prompts, compressionPriorities)
+        applyAnchoredNudges(state, config, messages, prompts, compressionPriorities, placement)
         return
     }
 
@@ -141,7 +143,7 @@ export const injectCompressNudges = (
         }
     }
 
-    applyAnchoredNudges(state, config, messages, prompts, compressionPriorities)
+    applyAnchoredNudges(state, config, messages, prompts, compressionPriorities, placement)
 
     if (anchorsChanged) {
         void saveSessionState(state, logger)

@@ -156,6 +156,10 @@ export class Logger {
                             return textPart
                         }
 
+                        if (part.type === "system-nudge") {
+                            return { type: "system-nudge", text: part.text }
+                        }
+
                         if (part.type === "reasoning") {
                             const reasoningPart: any = { type: "reasoning", text: part.text }
                             if (part.metadata) reasoningPart.metadata = part.metadata

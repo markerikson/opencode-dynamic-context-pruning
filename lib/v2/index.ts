@@ -215,6 +215,7 @@ export async function setup(ctx: Plugin.Context) {
                     prompts.getRuntimePrompts(),
                     priorities,
                     kind === "context",
+                    "after-tools",
                 )
                 injectMessageIds(state, config, view.messages, priorities)
                 applyPendingManualTrigger(state, view.messages, logger)
@@ -225,6 +226,7 @@ export async function setup(ctx: Plugin.Context) {
                     logger,
                     config,
                     prompts,
+                    true,
                 )(
                     {
                         sessionID: event.sessionID,
@@ -232,11 +234,13 @@ export async function setup(ctx: Plugin.Context) {
                     },
                     system,
                 )
-                event.system = system.system.map((text, index) => ({
-                    ...event.system[index],
-                    type: "text",
-                    text,
-                }))
+                // Hosts can rebuild an existing part from its metadata, which drops text added to it.
+                event.system = [
+                    ...event.system,
+                    ...system.system
+                        .slice(event.system.length)
+                        .map((text) => ({ type: "text" as const, text })),
+                ]
                 await logger.saveContext(event.sessionID, view.messages)
             }),
         )

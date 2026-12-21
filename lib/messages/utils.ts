@@ -158,6 +158,43 @@ export const appendToLastToolOutput = (message: WithParts, injection: string): b
     return false
 }
 
+export const SYSTEM_NUDGE_PREFIX = "DCP context reminder:"
+
+/** A reminder that the V2 adapter sends as its own system message after the tool results. */
+export interface SystemNudgePart {
+    type: "system-nudge"
+    text: string
+}
+
+export const findSystemNudge = (message: WithParts): SystemNudgePart | undefined =>
+    (message.parts as Array<{ type: string }>).find(
+        (part): part is SystemNudgePart => part.type === "system-nudge",
+    )
+
+export const addSystemNudge = (message: WithParts, nudgeText: string): boolean => {
+    const tools = message.parts.filter((part) => part.type === "tool")
+    // Providers reject a system message between a tool call and its result.
+    const finished = tools.every((part) => ["completed", "error"].includes(part.state?.status))
+    if (tools.length === 0 || !finished) {
+        return false
+    }
+
+    const text = nudgeText.replace(/<\/?dcp-system-reminder[^>]*>/g, "").trim()
+    if (!text) {
+        return false
+    }
+
+    const existing = findSystemNudge(message)
+    if (existing) {
+        if (!existing.text.includes(text)) existing.text += `\n\n${text}`
+        return true
+    }
+
+    const part: SystemNudgePart = { type: "system-nudge", text: `${SYSTEM_NUDGE_PREFIX} ${text}` }
+    message.parts.push(part as unknown as MessagePart)
+    return true
+}
+
 export const appendToAllToolParts = (message: WithParts, tag: string): boolean => {
     let injected = false
     for (const part of message.parts) {

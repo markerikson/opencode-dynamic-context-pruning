@@ -1,6 +1,7 @@
 import type { Message, ContentPart, ToolResultPart } from "@opencode/ai/schema/messages"
 import type { Plugin } from "@opencode/plugin"
 import type { WithParts } from "../state"
+import { findSystemNudge } from "../messages/utils"
 
 type History = Awaited<ReturnType<Plugin.Context["session"]["context"]>>
 type Session = Awaited<ReturnType<Plugin.Context["session"]["get"]>>
@@ -174,6 +175,17 @@ export function project(native: Message[], entries: History, session: Session) {
     function restore(): Message[] {
         const retained = new Set(messages.map((message) => message.info.id))
         const linked = new Set(links.values())
+        const nudges = new Map<Message, string>()
+        for (const message of messages) {
+            const nudge = findSystemNudge(message)
+            const results = native.findLast((item) =>
+                item.content.some(
+                    (part) =>
+                        part.type === "tool-result" && owners.get(part.id) === message.info.id,
+                ),
+            )
+            if (nudge && results) nudges.set(results, nudge.text)
+        }
         const output: Message[] = []
         let next = 0
         const synthetic = () => {
@@ -227,6 +239,8 @@ export function project(native: Message[], entries: History, session: Session) {
             }
             content.push(...added)
             if (content.length || message.content.length === 0) output.push({ ...message, content })
+            const nudge = nudges.get(message)
+            if (nudge) output.push({ role: "system", content: [{ type: "text", text: nudge }] })
         }
         synthetic()
         return output

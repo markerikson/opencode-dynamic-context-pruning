@@ -153,6 +153,23 @@ test("system prompt handler injects nudges for main session with bundled interna
     assert.match(output.system[output.system.length - 1], /DCP-RUNTIME-PROMPT/)
 })
 
+test("system prompt handler adds a separate part on V2 hosts", async () => {
+    const handler = createSystemPromptHandler(
+        createSessionState("compact"),
+        new Logger(false),
+        buildConfig("allow"),
+        buildPromptStore(),
+        true,
+    )
+    const output = { system: ["base", "host instructions"] }
+
+    await handler({ sessionID: "session-1", model: { limit: { context: 200000 } } }, output)
+
+    assert.deepEqual(output.system.slice(0, 2), ["base", "host instructions"])
+    assert.equal(output.system.length, 3)
+    assert.match(output.system[2]!, /DCP-RUNTIME-PROMPT[\s\S]*DCP context reminder:/)
+})
+
 test("system prompt handler skips injection for internal agent calls", async () => {
     const state = createSessionState()
     const handler = createSystemPromptHandler(

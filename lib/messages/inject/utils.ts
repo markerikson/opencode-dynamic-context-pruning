@@ -13,6 +13,7 @@ import {
     listPriorityRefsBeforeIndex,
 } from "../priority"
 import {
+    addSystemNudge,
     appendToLastToolOutput,
     createSyntheticTextPart,
     appendToTextPart,
@@ -22,6 +23,13 @@ import { getCurrentTokenUsage } from "../../token-utils"
 import { getActiveSummaryTokenUsage } from "../../state/utils"
 
 const MESSAGE_MODE_NUDGE_PRIORITY: MessagePriority = "high"
+
+/**
+ * Where a nudge anchored on an assistant message goes. V1 hosts can only edit tool output.
+ * V2 can send a system message after the tool results, which models trust more: some treat
+ * instructions inside tool output as prompt injection and refuse them.
+ */
+export type NudgePlacement = "tool-output" | "after-tools"
 
 export interface LastUserModelContext {
     providerId: string | undefined
@@ -209,8 +217,12 @@ function buildMessagePriorityGuidance(
 
 // Nudges must never be written as assistant-authored text: models treat their own
 // earlier output as a pattern and start echoing the reminder blocks in new replies.
-// For assistant anchors, the nudge goes into the last completed tool result or is skipped.
-function injectAnchoredNudge(message: WithParts, nudgeText: string): void {
+// For assistant anchors, the nudge goes into or after the tool results, or is skipped.
+function injectAnchoredNudge(
+    message: WithParts,
+    nudgeText: string,
+    placement: NudgePlacement,
+): void {
     if (!nudgeText.trim()) {
         return
     }
@@ -232,6 +244,11 @@ function injectAnchoredNudge(message: WithParts, nudgeText: string): void {
     }
 
     if (message.info.role !== "assistant") {
+        return
+    }
+
+    if (placement === "after-tools") {
+        addSystemNudge(message, nudgeText)
         return
     }
 
@@ -283,6 +300,7 @@ function applyRangeModeAnchoredNudge(
     messages: WithParts[],
     baseNudgeText: string,
     compressedBlockGuidance: string,
+    placement: NudgePlacement,
 ): void {
     const nudgeText = appendGuidanceToDcpTag(baseNudgeText, compressedBlockGuidance)
     if (!nudgeText.trim()) {
@@ -290,7 +308,7 @@ function applyRangeModeAnchoredNudge(
     }
 
     for (const { message } of collectAnchoredMessages(anchorMessageIds, messages)) {
-        injectAnchoredNudge(message, nudgeText)
+        injectAnchoredNudge(message, nudgeText, placement)
     }
 }
 
@@ -298,7 +316,8 @@ function applyMessageModeAnchoredNudge(
     anchorMessageIds: Set<string>,
     messages: WithParts[],
     baseNudgeText: string,
-    compressionPriorities?: CompressionPriorityMap,
+    compressionPriorities: CompressionPriorityMap | undefined,
+    placement: NudgePlacement,
 ): void {
     for (const { message, index } of collectAnchoredMessages(anchorMessageIds, messages)) {
         const priorityGuidance = buildMessagePriorityGuidance(
@@ -308,7 +327,7 @@ function applyMessageModeAnchoredNudge(
             MESSAGE_MODE_NUDGE_PRIORITY,
         )
         const nudgeText = appendGuidanceToDcpTag(baseNudgeText, priorityGuidance)
-        injectAnchoredNudge(message, nudgeText)
+        injectAnchoredNudge(message, nudgeText, placement)
     }
 }
 
@@ -318,6 +337,7 @@ export function applyAnchoredNudges(
     messages: WithParts[],
     prompts: RuntimePrompts,
     compressionPriorities?: CompressionPriorityMap,
+    placement: NudgePlacement = "tool-output",
 ): void {
     const turnNudgeAnchors = collectTurnNudgeAnchors(state, config, messages)
 
@@ -327,18 +347,21 @@ export function applyAnchoredNudges(
             messages,
             prompts.contextLimitNudge,
             compressionPriorities,
+            placement,
         )
         applyMessageModeAnchoredNudge(
             turnNudgeAnchors,
             messages,
             prompts.turnNudge,
             compressionPriorities,
+            placement,
         )
         applyMessageModeAnchoredNudge(
             state.nudges.iterationNudgeAnchors,
             messages,
             prompts.iterationNudge,
             compressionPriorities,
+            placement,
         )
         return
     }
@@ -349,17 +372,20 @@ export function applyAnchoredNudges(
         messages,
         prompts.contextLimitNudge,
         compressedBlockGuidance,
+        placement,
     )
     applyRangeModeAnchoredNudge(
         turnNudgeAnchors,
         messages,
         prompts.turnNudge,
         compressedBlockGuidance,
+        placement,
     )
     applyRangeModeAnchoredNudge(
         state.nudges.iterationNudgeAnchors,
         messages,
         prompts.iterationNudge,
         compressedBlockGuidance,
+        placement,
     )
 }
