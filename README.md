@@ -149,6 +149,9 @@ Each level overrides the previous, so project settings take priority over global
         // },
         // How often the context-limit nudge fires (1 = every fetch, 5 = every 5th)
         "nudgeFrequency": 5,
+        // Context growth (tokens) that repeats the context-limit nudge early, and the
+        // minimum growth between reminders on user messages
+        "nudgeGrowthTokens": 20000,
         // Start adding compression reminders after this many
         // messages have happened since the last user message
         "iterationNudgeThreshold": 15,

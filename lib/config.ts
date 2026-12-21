@@ -32,6 +32,7 @@ export interface CompressConfig {
     modelMaxLimits?: Record<string, number | `${number}%`>
     modelMinLimits?: Record<string, number | `${number}%`>
     nudgeFrequency: number
+    nudgeGrowthTokens: number
     iterationNudgeThreshold: number
     nudgeForce: "strong" | "soft"
     protectedTools: string[]
@@ -132,6 +133,7 @@ export const VALID_CONFIG_KEYS = new Set([
     "compress.modelMaxLimits",
     "compress.modelMinLimits",
     "compress.nudgeFrequency",
+    "compress.nudgeGrowthTokens",
     "compress.iterationNudgeThreshold",
     "compress.nudgeForce",
     "compress.protectedTools",
@@ -402,6 +404,17 @@ export function validateConfigTypes(config: Record<string, any>): ValidationErro
                     key: "compress.nudgeFrequency",
                     expected: "positive number (>= 1)",
                     actual: `${compress.nudgeFrequency} (will be clamped to 1)`,
+                })
+            }
+
+            if (
+                compress.nudgeGrowthTokens !== undefined &&
+                (typeof compress.nudgeGrowthTokens !== "number" || compress.nudgeGrowthTokens < 1)
+            ) {
+                errors.push({
+                    key: "compress.nudgeGrowthTokens",
+                    expected: "positive number (>= 1)",
+                    actual: String(compress.nudgeGrowthTokens),
                 })
             }
 
@@ -707,6 +720,7 @@ const defaultConfig: PluginConfig = {
         maxContextLimit: 100000,
         minContextLimit: 50000,
         nudgeFrequency: 5,
+        nudgeGrowthTokens: 20000,
         iterationNudgeThreshold: 15,
         nudgeForce: "soft",
         protectedTools: [...COMPRESS_DEFAULT_PROTECTED_TOOLS],
@@ -874,6 +888,7 @@ function mergeCompress(
         modelMaxLimits: override.modelMaxLimits ?? base.modelMaxLimits,
         modelMinLimits: override.modelMinLimits ?? base.modelMinLimits,
         nudgeFrequency: override.nudgeFrequency ?? base.nudgeFrequency,
+        nudgeGrowthTokens: override.nudgeGrowthTokens ?? base.nudgeGrowthTokens,
         iterationNudgeThreshold: override.iterationNudgeThreshold ?? base.iterationNudgeThreshold,
         nudgeForce: override.nudgeForce ?? base.nudgeForce,
         protectedTools: [...new Set([...base.protectedTools, ...(override.protectedTools ?? [])])],

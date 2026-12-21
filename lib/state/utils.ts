@@ -288,34 +288,6 @@ export function loadPruneMessagesState(
     return state
 }
 
-export function collectTurnNudgeAnchors(messages: WithParts[]): Set<string> {
-    const anchors = new Set<string>()
-    let pendingUserMessageId: string | null = null
-
-    for (let i = messages.length - 1; i >= 0; i--) {
-        const message = messages[i]
-
-        if (messageHasCompress(message)) {
-            break
-        }
-
-        if (message.info.role === "user") {
-            if (!isIgnoredUserMessage(message)) {
-                pendingUserMessageId = message.info.id
-            }
-            continue
-        }
-
-        if (message.info.role === "assistant" && pendingUserMessageId) {
-            anchors.add(message.info.id)
-            anchors.add(pendingUserMessageId)
-            pendingUserMessageId = null
-        }
-    }
-
-    return anchors
-}
-
 export function getActiveSummaryTokenUsage(state: SessionState): number {
     let total = 0
     for (const blockId of state.prune.messages.activeBlockIds) {

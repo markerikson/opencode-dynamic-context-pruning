@@ -218,6 +218,12 @@
                     "minimum": 1,
                     "description": "How often the context-limit nudge fires when above maxContextLimit (1 = every fetch, 5 = every 5th fetch)"
                 },
+                "nudgeGrowthTokens": {
+                    "type": "number",
+                    "default": 20000,
+                    "minimum": 1,
+                    "description": "Context growth in tokens that triggers another reminder. Above maxContextLimit, the context-limit nudge repeats after this much growth or nudgeFrequency messages, whichever comes first. Between the limits, reminders on user messages are at least this far apart."
+                },
                 "iterationNudgeThreshold": {
                     "type": "number",
                     "default": 15,
@@ -262,6 +268,7 @@
                 "maxContextLimit": 100000,
                 "minContextLimit": 50000,
                 "nudgeFrequency": 5,
+                "nudgeGrowthTokens": 20000,
                 "iterationNudgeThreshold": 15,
                 "nudgeForce": "soft",
                 "protectedTools": [],

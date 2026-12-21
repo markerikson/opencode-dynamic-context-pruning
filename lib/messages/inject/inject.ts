@@ -26,8 +26,10 @@ import {
     findLastNonIgnoredMessage,
     getIterationNudgeThreshold,
     getNudgeFrequency,
+    getNudgeGrowthTokens,
     getModelInfo,
     isContextOverLimits,
+    tokensSinceLatestAnchor,
     type NudgePlacement,
 } from "./utils"
 
@@ -87,15 +89,22 @@ export const injectCompressNudges = (
         }
     }
 
+    const growthInterval = getNudgeGrowthTokens(config)
+
     if (overMaxLimit) {
         if (lastMessage) {
             const interval = getNudgeFrequency(config)
+            const { contextLimitAnchors } = state.nudges
+            // A few large tool results can add far more context than the message count suggests.
+            const grewEnough =
+                tokensSinceLatestAnchor(state, messages, contextLimitAnchors) >= growthInterval
             const added = addAnchor(
-                state.nudges.contextLimitAnchors,
+                contextLimitAnchors,
                 lastMessage.message.info.id,
                 lastMessage.index,
                 messages,
                 interval,
+                grewEnough,
             )
             if (added) {
                 anchorsChanged = true
@@ -104,7 +113,13 @@ export const injectCompressNudges = (
     } else if (overMinLimit) {
         const isLastMessageUser = lastMessage?.message.info.role === "user"
 
-        if (isLastMessageUser && lastAssistantMessage) {
+        const softAnchors = new Set([
+            ...state.nudges.turnNudgeAnchors,
+            ...state.nudges.iterationNudgeAnchors,
+        ])
+        const turnNudgeDue = tokensSinceLatestAnchor(state, messages, softAnchors) >= growthInterval
+
+        if (isLastMessageUser && lastAssistantMessage && turnNudgeDue) {
             const previousSize = state.nudges.turnNudgeAnchors.size
             state.nudges.turnNudgeAnchors.add(lastMessage.message.info.id)
             state.nudges.turnNudgeAnchors.add(lastAssistantMessage.info.id)

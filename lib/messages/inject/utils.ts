@@ -45,6 +45,10 @@ export function getNudgeFrequency(config: PluginConfig): number {
     return Math.max(1, Math.floor(config.compress.nudgeFrequency || 1))
 }
 
+export function getNudgeGrowthTokens(config: PluginConfig): number {
+    return Math.max(1, Math.floor(config.compress.nudgeGrowthTokens ?? 20000))
+}
+
 export function getIterationNudgeThreshold(config: PluginConfig): number {
     return Math.max(1, Math.floor(config.compress.iterationNudgeThreshold || 1))
 }
@@ -169,12 +173,30 @@ export function isContextOverLimits(
     }
 }
 
+/** Context growth since the latest anchored message, or Infinity when none of the anchors is present. */
+export function tokensSinceLatestAnchor(
+    state: SessionState,
+    messages: WithParts[],
+    anchorMessageIds: ReadonlySet<string>,
+): number {
+    const index = messages.findLastIndex((message) => anchorMessageIds.has(message.info.id))
+    if (index === -1) {
+        return Infinity
+    }
+
+    return (
+        getCurrentTokenUsage(state, messages) -
+        getCurrentTokenUsage(state, messages.slice(0, index + 1))
+    )
+}
+
 export function addAnchor(
     anchorMessageIds: Set<string>,
     anchorMessageId: string,
     anchorMessageIndex: number,
     messages: WithParts[],
     interval: number,
+    grewEnough = false,
 ): boolean {
     if (anchorMessageIndex < 0) {
         return false
@@ -189,7 +211,9 @@ export function addAnchor(
     }
 
     const shouldAdd =
-        latestAnchorMessageIndex < 0 || anchorMessageIndex - latestAnchorMessageIndex >= interval
+        latestAnchorMessageIndex < 0 ||
+        grewEnough ||
+        anchorMessageIndex - latestAnchorMessageIndex >= interval
     if (!shouldAdd) {
         return false
     }
